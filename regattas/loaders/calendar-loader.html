@@ -7,9 +7,13 @@
   Тянет regattas/blocks/calendar.html из репо, тот сам читает regattas/data/regattas.csv.
   Правки календаря — только в CSV, переопубликация в Tilda не нужна.
 
-  Заявка: если на странице есть попап-форма с хуком #popup:regatta-crew и скрытым полем Regatta —
-  кнопка «Хочу в экипаж» откроет её и подставит этап. Без попапа кнопка ведёт в WhatsApp.
+  Заявка: кнопка «Хочу в экипаж» пишет этап в поле формы с именем Regatta —
+  в попапе с хуком #popup:regatta-crew (откроет его) или в обычной форме на странице (прокрутит к ней).
+  Если такой формы нет — кнопка ведёт в WhatsApp.
+
+  Таймер старой обложки T415 (CR35) на страницах регат скрыт: отсчёт до старта показывает сам календарь.
 -->
+<style>.t415__timer { display: none !important; }</style>
 
 <div id="rc-mount" style="min-height:420px;">
   <div style="text-align:center;padding:120px 24px;color:#7A8294;font:14px Inter,sans-serif">…</div>

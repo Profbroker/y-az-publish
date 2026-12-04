@@ -8,8 +8,9 @@
   - группирует этапы в карточки по колонке series;
   - прячет прошедшие этапы (после date_end по времени Турции, UTC+3) и строки со status=hidden;
   - показывает обратный отсчёт до ближайшего старта;
-  - кнопка «Хочу в экипаж»: если на странице есть попап Tilda с хуком #popup:regatta-crew —
-    открывает его и пишет название этапа в скрытое поле Regatta; если попапа нет — ведёт в WhatsApp;
+  - кнопка «Хочу в экипаж»: (1) если на странице есть попап Tilda с хуком #popup:regatta-crew — открывает его;
+    (2) иначе если на странице есть форма с полем Regatta — прокручивает к ней; в обоих случаях пишет этап в поле Regatta;
+    (3) если формы нет — ведёт в WhatsApp;
   - цена всегда «по запросу»; конкретику (в т.ч. цену) пишем в note_*.
 -->
 <div id="yz-rc"><div class="rc-loading">…</div></div>
@@ -89,7 +90,7 @@
   var CSV_URL   = 'https://raw.githubusercontent.com/Profbroker/y-az-publish/main/regattas/data/regattas.csv';
   var WA_NUMBER = '994502350235';
   var POPUP     = '#popup:regatta-crew';   // хук попапа-формы в Tilda
-  var FIELD     = 'Regatta';               // скрытое поле формы, куда пишем этап
+  var FIELD     = 'Regatta';               // поле формы (скрытое или видимое), куда пишем этап
   var TZ        = '+03:00';                // даты гонок считаем по времени Турции
 
   var root = document.getElementById('yz-rc');
@@ -228,8 +229,13 @@
     return legTitle(l, 'ru') + ' · ' + fmtRange(l.s, l.e, 'ru') + (l.r.boat ? ' · ' + l.r.boat : '') + ' [' + (l.r.id || '') + ']';
   }
 
-  function hasPopup() {
-    return !!document.querySelector('[data-tooltip-hook="' + POPUP + '"]');
+  // куда ведёт кнопка: попап Tilda, форма на странице с полем Regatta или WhatsApp
+  function detectTarget() {
+    if (document.querySelector('[data-tooltip-hook="' + POPUP + '"]')) return { mode: 'popup', href: POPUP };
+    var inp = document.querySelector('.t-rec input[name="' + FIELD + '"]');
+    var rec = inp && inp.closest ? inp.closest('.t-rec') : null;
+    if (rec && rec.id) return { mode: 'form', href: '#' + rec.id, rec: rec };
+    return { mode: 'wa' };
   }
 
   // ── render ──────────────────────────────────────────────────────────
@@ -250,8 +256,8 @@
     if (l.status !== 'closed' && !l.live) {
       var label = l.status === 'waitlist' ? L.applyWait : L.apply;
       html += '<div class="rc-btns">';
-      if (state.popup) {
-        html += '<a class="rc-btn rc-btn-primary" href="' + POPUP + '" data-rc-leg="' + esc(l.r.id) + '">' + esc(label) + '</a>';
+      if (state.target.mode !== 'wa') {
+        html += '<a class="rc-btn rc-btn-primary" href="' + esc(state.target.href) + '" data-rc-leg="' + esc(l.r.id) + '">' + esc(label) + '</a>';
         html += '<a class="rc-btn rc-btn-secondary" href="' + esc(waLink(waText(l))) + '" target="_blank" rel="noopener">' + esc(L.wa) + '</a>';
       } else {
         html += '<a class="rc-btn rc-btn-primary" href="' + esc(waLink(waText(l))) + '" target="_blank" rel="noopener">' + esc(label) + '</a>';
@@ -350,6 +356,11 @@
     for (var i = 0; i < state.legs.length; i++) if (state.legs[i].r.id === id) { l = state.legs[i]; break; }
     if (!l) return;
     var v = fieldValue(l);
+    if (state.target.mode === 'form') {
+      ev.preventDefault();
+      var top = state.target.rec.getBoundingClientRect().top + (window.pageYOffset || 0) - 80;
+      window.scrollTo({ top: top, behavior: 'smooth' });
+    }
     fillField(v);
     setTimeout(function () { fillField(v); }, 400);   // попап Tilda дорисовывает форму с задержкой
     setTimeout(function () { fillField(v); }, 1000);
@@ -368,7 +379,7 @@
       var rows = parseCSV(text);
       state = prepare(rows);
       state.rows = rows;
-      state.popup = hasPopup();
+      state.target = detectTarget();
       render();
       setInterval(tick, 30000);
     })
