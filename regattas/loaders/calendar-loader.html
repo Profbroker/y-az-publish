@@ -1,0 +1,62 @@
+<!--
+  calendar-loader.html — loader календаря регат для страниц /ru/regattas, /en/regattas, /az/regattas.
+
+  Размещение в Tilda: блок T123 с этим кодом на каждой языковой странице регат
+  (или master T123 на скрытой странице + alias T121 на трёх страницах).
+
+  Тянет regattas/blocks/calendar.html из репо, тот сам читает regattas/data/regattas.csv.
+  Правки календаря — только в CSV, переопубликация в Tilda не нужна.
+
+  Заявка: если на странице есть попап-форма с хуком #popup:regatta-crew и скрытым полем Regatta —
+  кнопка «Хочу в экипаж» откроет её и подставит этап. Без попапа кнопка ведёт в WhatsApp.
+-->
+
+<div id="rc-mount" style="min-height:420px;">
+  <div style="text-align:center;padding:120px 24px;color:#7A8294;font:14px Inter,sans-serif">…</div>
+</div>
+
+<script>
+(function () {
+  var CDN_URL = 'https://raw.githubusercontent.com/Profbroker/y-az-publish/main/regattas/blocks/calendar.html';
+  var TIMEOUT = 6000;
+  var path = window.location.pathname;
+  var lang = /^\/en(\/|$)/.test(path) ? 'en' : /^\/az(\/|$)/.test(path) ? 'az' : 'ru';
+  var ERR = {
+    ru: 'Календарь не загрузился. Напишите нам в WhatsApp — пришлём даты.',
+    en: 'The calendar did not load. Message us on WhatsApp and we will send you the dates.',
+    az: 'Təqvim yüklənmədi. WhatsApp-da bizə yazın — tarixləri göndərək.'
+  };
+
+  var mount = document.getElementById('rc-mount');
+  if (!mount) return;
+
+  var ctrl  = new AbortController();
+  var timer = setTimeout(function () { ctrl.abort(); }, TIMEOUT);
+
+  fetch(CDN_URL + '?_=' + Date.now(), { signal: ctrl.signal, cache: 'no-store' })
+    .then(function (r) {
+      clearTimeout(timer);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.text();
+    })
+    .then(function (html) {
+      mount.style.minHeight = '';
+      mount.innerHTML = html;
+      mount.querySelectorAll('script').forEach(function (old) {
+        var s = document.createElement('script');
+        for (var i = 0; i < old.attributes.length; i++) s.setAttribute(old.attributes[i].name, old.attributes[i].value);
+        s.textContent = old.textContent;
+        old.parentNode.replaceChild(s, old);
+      });
+    })
+    .catch(function (err) {
+      console.error('[regatta-calendar] loader failed:', err);
+      mount.innerHTML =
+        '<div style="text-align:center;padding:80px 24px;font:15px Inter,sans-serif;color:#0E1726">' +
+          '<p style="margin:0 0 16px">' + ERR[lang] + '</p>' +
+          '<a href="https://wa.me/994502350235" target="_blank" rel="noopener" ' +
+             'style="display:inline-block;background:#0E375E;color:#fff;padding:12px 18px;text-decoration:none;font-weight:600">WhatsApp</a>' +
+        '</div>';
+    });
+})();
+</script>

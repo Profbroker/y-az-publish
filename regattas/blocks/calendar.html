@@ -1,0 +1,377 @@
+<!--
+  regattas/blocks/calendar.html — календарь регат yacht.az (/ru|en|az/regattas).
+
+  Данные: regattas/data/regattas.csv (одна строка = один этап/гонка).
+  Подключение: regattas/loaders/calendar-loader.html в блок T123 Tilda.
+
+  Что делает:
+  - группирует этапы в карточки по колонке series;
+  - прячет прошедшие этапы (после date_end по времени Турции, UTC+3) и строки со status=hidden;
+  - показывает обратный отсчёт до ближайшего старта;
+  - кнопка «Хочу в экипаж»: если на странице есть попап Tilda с хуком #popup:regatta-crew —
+    открывает его и пишет название этапа в скрытое поле Regatta; если попапа нет — ведёт в WhatsApp;
+  - цена всегда «по запросу»; конкретику (в т.ч. цену) пишем в note_*.
+-->
+<div id="yz-rc"><div class="rc-loading">…</div></div>
+
+<style>
+#yz-rc {
+  --navy: #0E375E; --navy-hover: #0A2A4A; --ink: #0E1726; --ink-soft: #3A4456;
+  --ink-muted: #7A8294; --rule: #E8E5DD; --paper: #FBFAF6; --white: #FFFFFF;
+  --green: #1F7A4D; --amber: #9A5B00;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  color: var(--ink); max-width: 1120px; margin: 0 auto; padding: 64px 24px;
+  box-sizing: border-box; -webkit-font-smoothing: antialiased;
+}
+#yz-rc * { box-sizing: border-box; }
+#yz-rc .rc-loading { min-height: 320px; color: var(--ink-muted); text-align: center; padding-top: 120px; }
+#yz-rc .rc-head h2 { font-size: 36px; line-height: 1.15; font-weight: 600; letter-spacing: -.02em; margin: 0 0 12px; color: var(--navy); }
+#yz-rc .rc-head p { font-size: 16px; line-height: 1.55; color: var(--ink-soft); margin: 0 0 32px; max-width: 640px; }
+
+#yz-rc .rc-next { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px;
+  background: var(--navy); color: var(--white); padding: 24px 28px; margin-bottom: 32px; }
+#yz-rc .rc-next-label { font-size: 12px; text-transform: uppercase; letter-spacing: .1em; opacity: .7; margin-bottom: 6px; }
+#yz-rc .rc-next-name { font-size: 18px; font-weight: 600; }
+#yz-rc .rc-next-date { font-size: 14px; opacity: .8; margin-top: 4px; }
+#yz-rc .rc-cd { display: flex; gap: 12px; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+#yz-rc .rc-cd div { text-align: center; min-width: 56px; }
+#yz-rc .rc-cd b { display: block; font-size: 28px; font-weight: 600; line-height: 1.1; }
+#yz-rc .rc-cd span { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; opacity: .7; }
+
+#yz-rc .rc-card { border: 1px solid var(--rule); background: var(--white); margin-bottom: 24px; }
+#yz-rc .rc-card-top { padding: 28px 28px 20px; border-bottom: 1px solid var(--rule); }
+#yz-rc .rc-eyebrow { font-size: 12px; text-transform: uppercase; letter-spacing: .1em; color: var(--ink-muted); margin-bottom: 8px; }
+#yz-rc .rc-title { font-size: 24px; line-height: 1.25; font-weight: 600; color: var(--navy); margin: 0 0 10px; }
+#yz-rc .rc-note { font-size: 15px; line-height: 1.55; color: var(--ink-soft); margin: 0 0 12px; white-space: pre-line; }
+#yz-rc .rc-price { font-size: 14px; color: var(--ink); margin: 0; }
+#yz-rc .rc-price b { font-weight: 600; }
+
+#yz-rc .rc-leg { display: grid; grid-template-columns: 1fr auto auto; gap: 16px 24px; align-items: center;
+  padding: 18px 28px; border-bottom: 1px solid var(--rule); }
+#yz-rc .rc-leg:last-child { border-bottom: 0; }
+#yz-rc .rc-leg-name { font-weight: 600; font-size: 15px; }
+#yz-rc .rc-leg-date { font-size: 15px; color: var(--ink); margin-top: 2px; }
+#yz-rc .rc-leg-note { font-size: 13px; line-height: 1.5; color: var(--ink-muted); margin-top: 4px; white-space: pre-line; }
+#yz-rc .rc-status { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; white-space: nowrap; }
+#yz-rc .rc-status.open { color: var(--green); }
+#yz-rc .rc-status.waitlist { color: var(--amber); }
+#yz-rc .rc-status.closed { color: var(--ink-muted); }
+#yz-rc .rc-status.live { color: var(--navy); }
+#yz-rc .rc-btns { display: flex; gap: 8px; justify-content: flex-end; }
+#yz-rc .rc-btn { display: inline-flex; align-items: center; justify-content: center; padding: 12px 18px;
+  font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1.2; letter-spacing: .02em; text-decoration: none;
+  border: 0; border-radius: 0; cursor: pointer; white-space: nowrap; }
+#yz-rc .rc-btn-primary { background: var(--navy); color: var(--white); }
+#yz-rc .rc-btn-primary:hover { background: var(--navy-hover); color: var(--white); }
+#yz-rc .rc-btn-secondary { background: var(--white); color: var(--navy); box-shadow: inset 0 0 0 1px var(--navy); }
+#yz-rc .rc-btn-secondary:hover { background: var(--paper); }
+#yz-rc .rc-empty { padding: 40px 28px; border: 1px solid var(--rule); background: var(--paper);
+  font-size: 15px; line-height: 1.55; color: var(--ink-soft); }
+#yz-rc .rc-empty p { margin: 0 0 16px; }
+
+@media (max-width: 760px) {
+  #yz-rc { padding: 40px 16px; }
+  #yz-rc .rc-head h2 { font-size: 28px; }
+  #yz-rc .rc-next { padding: 20px; }
+  #yz-rc .rc-cd b { font-size: 22px; }
+  #yz-rc .rc-cd div { min-width: 44px; }
+  #yz-rc .rc-card-top { padding: 22px 20px 16px; }
+  #yz-rc .rc-title { font-size: 21px; }
+  #yz-rc .rc-leg { grid-template-columns: 1fr auto; gap: 10px 12px; padding: 16px 20px; }
+  #yz-rc .rc-status { justify-self: end; align-self: start; padding-top: 2px; }
+  #yz-rc .rc-btns { grid-column: 1 / -1; }
+  #yz-rc .rc-btn { flex: 1; }
+}
+</style>
+
+<script>
+(function () {
+  var CSV_URL   = 'https://raw.githubusercontent.com/Profbroker/y-az-publish/main/regattas/data/regattas.csv';
+  var WA_NUMBER = '994502350235';
+  var POPUP     = '#popup:regatta-crew';   // хук попапа-формы в Tilda
+  var FIELD     = 'Regatta';               // скрытое поле формы, куда пишем этап
+  var TZ        = '+03:00';                // даты гонок считаем по времени Турции
+
+  var root = document.getElementById('yz-rc');
+  if (!root) return;
+
+  var path = window.location.pathname;
+  var lang = window.YZ_RC_LANG ||
+             (/^\/en(\/|$)/.test(path) ? 'en' : /^\/az(\/|$)/.test(path) ? 'az' : 'ru');
+
+  var T = {
+    ru: {
+      title: 'Календарь регат',
+      sub: 'Места в экипаже на международных регатах. Выберите этап и оставьте заявку.',
+      next: 'Ближайший старт', d: 'дн', h: 'ч', m: 'мин',
+      boat: 'Яхта', price: '<b>Место в экипаже:</b> цена по запросу',
+      st: { open: 'Набор открыт', waitlist: 'Лист ожидания', closed: 'Набор закрыт', live: 'Идёт сейчас' },
+      apply: 'Хочу в экипаж', applyWait: 'В лист ожидания', wa: 'WhatsApp',
+      empty: 'Новые гонки скоро появятся в календаре. Напишите нам в WhatsApp — расскажем, что планируется.',
+      error: 'Календарь не загрузился. Напишите нам в WhatsApp — пришлём даты.',
+      waHello: 'Здравствуйте! Хочу место в экипаже: ', waBoat: 'яхта ',
+      waGeneric: 'Здравствуйте! Интересуют регаты yacht.az.',
+      months: ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря']
+    },
+    en: {
+      title: 'Regatta calendar',
+      sub: 'Crew places at international regattas. Choose a leg and send a request.',
+      next: 'Next start', d: 'd', h: 'h', m: 'min',
+      boat: 'Yacht', price: '<b>Crew place:</b> price on request',
+      st: { open: 'Registration open', waitlist: 'Waiting list', closed: 'Registration closed', live: 'Racing now' },
+      apply: 'Join the crew', applyWait: 'Join waiting list', wa: 'WhatsApp',
+      empty: 'New races will appear in the calendar soon. Message us on WhatsApp and we will tell you what is planned.',
+      error: 'The calendar did not load. Message us on WhatsApp and we will send you the dates.',
+      waHello: 'Hello! I would like a crew place: ', waBoat: 'yacht ',
+      waGeneric: 'Hello! I am interested in yacht.az regattas.',
+      months: ['January','February','March','April','May','June','July','August','September','October','November','December']
+    },
+    az: {
+      title: 'Regata təqvimi',
+      sub: 'Beynəlxalq regatalarda ekipajda yer. Mərhələni seçin və müraciət göndərin.',
+      next: 'Ən yaxın start', d: 'gün', h: 'saat', m: 'dəq',
+      boat: 'Yaxta', price: '<b>Ekipajda yer:</b> qiymət sorğu ilə',
+      st: { open: 'Qeydiyyat açıqdır', waitlist: 'Gözləmə siyahısı', closed: 'Qeydiyyat bağlıdır', live: 'Hazırda gedir' },
+      apply: 'Ekipaja qoşulmaq', applyWait: 'Gözləmə siyahısına', wa: 'WhatsApp',
+      empty: 'Yeni yarışlar tezliklə təqvimdə görünəcək. WhatsApp-da bizə yazın — planlar barədə danışaq.',
+      error: 'Təqvim yüklənmədi. WhatsApp-da bizə yazın — tarixləri göndərək.',
+      waHello: 'Salam! Ekipajda yer istəyirəm: ', waBoat: 'yaxta ',
+      waGeneric: 'Salam! yacht.az regataları ilə maraqlanıram.',
+      months: ['yanvar','fevral','mart','aprel','may','iyun','iyul','avqust','sentyabr','oktyabr','noyabr','dekabr']
+    }
+  };
+  var L = T[lang] || T.ru;
+
+  // ── helpers ─────────────────────────────────────────────────────────
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function nowMs() { return window.YZ_RC_NOW || Date.now(); }
+  function waLink(text) { return 'https://wa.me/' + WA_NUMBER + '?text=' + encodeURIComponent(text); }
+
+  function parseCSV(text) {
+    text = text.replace(/^﻿/, '');
+    var rows = [], row = [], cur = '', q = false;
+    for (var i = 0; i < text.length; i++) {
+      var c = text[i];
+      if (q) {
+        if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; }
+        else cur += c;
+      } else if (c === '"') q = true;
+      else if (c === ',') { row.push(cur); cur = ''; }
+      else if (c === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; }
+      else if (c !== '\r') cur += c;
+    }
+    if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
+    if (!rows.length) return [];
+    var head = rows[0].map(function (h) { return h.trim().toLowerCase(); });
+    return rows.slice(1).filter(function (r) { return r.join('').trim() !== ''; }).map(function (r) {
+      var o = {};
+      head.forEach(function (h, k) { o[h] = (r[k] || '').trim(); });
+      return o;
+    });
+  }
+
+  function pick(r, key, lg) {
+    lg = lg || lang;
+    return r[key + '_' + lg] || r[key + '_ru'] || r[key + '_en'] || r[key + '_az'] || '';
+  }
+
+  var ISO = /^\d{4}-\d{2}-\d{2}$/;
+  function fmtRange(s, e, lg) {
+    var M = (T[lg] || L).months;
+    var a = s.split('-').map(Number), b = e.split('-').map(Number);
+    if (s === e) return a[2] + ' ' + M[a[1] - 1] + ' ' + a[0];
+    if (a[0] === b[0] && a[1] === b[1]) return a[2] + '–' + b[2] + ' ' + M[a[1] - 1] + ' ' + a[0];
+    if (a[0] === b[0]) return a[2] + ' ' + M[a[1] - 1] + ' – ' + b[2] + ' ' + M[b[1] - 1] + ' ' + a[0];
+    return a[2] + ' ' + M[a[1] - 1] + ' ' + a[0] + ' – ' + b[2] + ' ' + M[b[1] - 1] + ' ' + b[0];
+  }
+
+  // ── data → groups ───────────────────────────────────────────────────
+  function prepare(rows) {
+    var now = nowMs(), legs = [];
+    rows.forEach(function (r) {
+      var s = r.date_start, e = r.date_end || r.date_start;
+      if (!ISO.test(s) || !ISO.test(e)) return;
+      var status = (r.status || 'open').toLowerCase();
+      if (status === 'hidden') return;
+      if (['open', 'waitlist', 'closed'].indexOf(status) < 0) status = 'open';
+      var startTs = Date.parse(s + 'T00:00:00' + TZ), endTs = Date.parse(e + 'T23:59:59' + TZ);
+      if (isNaN(startTs) || isNaN(endTs) || endTs < now) return;
+      legs.push({ r: r, s: s, e: e, startTs: startTs, endTs: endTs, status: status,
+                  live: startTs <= now, group: r.series || r.id || (s + pick(r, 'series')) });
+    });
+    legs.sort(function (x, y) { return x.startTs - y.startTs; });
+    var groups = [], byKey = {};
+    legs.forEach(function (l) {
+      if (!byKey[l.group]) { byKey[l.group] = { key: l.group, legs: [] }; groups.push(byKey[l.group]); }
+      byKey[l.group].legs.push(l);
+    });
+    return { legs: legs, groups: groups };
+  }
+
+  function legTitle(l, lg) {
+    var series = pick(l.r, 'series', lg), leg = pick(l.r, 'leg', lg);
+    return leg ? series + ' · ' + leg : series;
+  }
+
+  function waText(l) {
+    var bits = [fmtRange(l.s, l.e, lang), pick(l.r, 'place')];
+    if (l.r.boat) bits.push(L.waBoat + l.r.boat);
+    return L.waHello + legTitle(l, lang) + ' (' + bits.filter(Boolean).join(', ') + ').';
+  }
+
+  // для менеджеров в Планфиксе — всегда по-русски
+  function fieldValue(l) {
+    return legTitle(l, 'ru') + ' · ' + fmtRange(l.s, l.e, 'ru') + (l.r.boat ? ' · ' + l.r.boat : '') + ' [' + (l.r.id || '') + ']';
+  }
+
+  function hasPopup() {
+    return !!document.querySelector('[data-tooltip-hook="' + POPUP + '"]');
+  }
+
+  // ── render ──────────────────────────────────────────────────────────
+  var state = null;
+
+  function renderLeg(l, card) {
+    var name = pick(l.r, 'leg'), note = pick(l.r, 'note'), html = '';
+    var noteOwn = note && note !== card.note ? note : '';
+    var boatOwn = l.r.boat && l.r.boat !== card.boat ? L.boat + ' ' + l.r.boat : '';
+    var stKey = l.live && l.status !== 'closed' ? 'live' : l.status;
+
+    html += '<div class="rc-leg"><div class="rc-leg-main">';
+    if (name) html += '<div class="rc-leg-name">' + esc(name) + '</div>';
+    html += '<div class="rc-leg-date">' + esc(fmtRange(l.s, l.e, lang)) + '</div>';
+    if (boatOwn || noteOwn) html += '<div class="rc-leg-note">' + esc([boatOwn, noteOwn].filter(Boolean).join('. ')) + '</div>';
+    html += '</div><div class="rc-status ' + stKey + '">' + esc(L.st[stKey]) + '</div>';
+
+    if (l.status !== 'closed' && !l.live) {
+      var label = l.status === 'waitlist' ? L.applyWait : L.apply;
+      html += '<div class="rc-btns">';
+      if (state.popup) {
+        html += '<a class="rc-btn rc-btn-primary" href="' + POPUP + '" data-rc-leg="' + esc(l.r.id) + '">' + esc(label) + '</a>';
+        html += '<a class="rc-btn rc-btn-secondary" href="' + esc(waLink(waText(l))) + '" target="_blank" rel="noopener">' + esc(L.wa) + '</a>';
+      } else {
+        html += '<a class="rc-btn rc-btn-primary" href="' + esc(waLink(waText(l))) + '" target="_blank" rel="noopener">' + esc(label) + '</a>';
+      }
+      html += '</div>';
+    } else {
+      html += '<div class="rc-btns"></div>';
+    }
+    return html + '</div>';
+  }
+
+  function renderCard(g) {
+    var f = g.legs[0];
+    var card = { note: pick(f.r, 'note'), boat: f.r.boat };
+    var eyebrow = [pick(f.r, 'place'), card.boat ? L.boat + ' ' + card.boat : ''].filter(Boolean).join(' · ');
+    var html = '<div class="rc-card"><div class="rc-card-top">';
+    if (eyebrow) html += '<div class="rc-eyebrow">' + esc(eyebrow) + '</div>';
+    html += '<h3 class="rc-title">' + esc(pick(f.r, 'series')) + '</h3>';
+    if (card.note) html += '<p class="rc-note">' + esc(card.note) + '</p>';
+    html += '<p class="rc-price">' + L.price + '</p></div>';
+    g.legs.forEach(function (l) { html += renderLeg(l, card); });
+    return html + '</div>';
+  }
+
+  function nextLeg() {
+    var now = nowMs();
+    for (var i = 0; i < state.legs.length; i++) {
+      var l = state.legs[i];
+      if (l.startTs > now && l.status !== 'closed') return l;
+    }
+    return null;
+  }
+
+  function cdParts(ms) {
+    var m = Math.max(0, Math.floor(ms / 60000));
+    return { d: Math.floor(m / 1440), h: Math.floor((m % 1440) / 60), m: m % 60 };
+  }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+
+  function renderNext() {
+    var l = nextLeg();
+    if (!l) return '';
+    var p = cdParts(l.startTs - nowMs());
+    return '<div class="rc-next"><div>' +
+        '<div class="rc-next-label">' + esc(L.next) + '</div>' +
+        '<div class="rc-next-name">' + esc(legTitle(l, lang)) + '</div>' +
+        '<div class="rc-next-date">' + esc([fmtRange(l.s, l.e, lang), pick(l.r, 'place')].filter(Boolean).join(' · ')) + '</div>' +
+      '</div><div class="rc-cd" data-rc-ts="' + l.startTs + '">' +
+        '<div><b data-u="d">' + p.d + '</b><span>' + esc(L.d) + '</span></div>' +
+        '<div><b data-u="h">' + pad(p.h) + '</b><span>' + esc(L.h) + '</span></div>' +
+        '<div><b data-u="m">' + pad(p.m) + '</b><span>' + esc(L.m) + '</span></div>' +
+      '</div></div>';
+  }
+
+  function render() {
+    var head = '<div class="rc-head"><h2>' + esc(L.title) + '</h2><p>' + esc(L.sub) + '</p></div>';
+    if (!state.groups.length) {
+      root.innerHTML = head + '<div class="rc-empty"><p>' + esc(L.empty) + '</p>' +
+        '<a class="rc-btn rc-btn-primary" href="' + esc(waLink(L.waGeneric)) + '" target="_blank" rel="noopener">' + esc(L.wa) + '</a></div>';
+      return;
+    }
+    root.innerHTML = head + renderNext() + state.groups.map(renderCard).join('');
+  }
+
+  function refresh() { var p = prepare(state.rows); state.legs = p.legs; state.groups = p.groups; render(); }
+
+  function tick() {
+    var now = nowMs();
+    for (var i = 0; i < state.legs.length; i++) {
+      var l = state.legs[i];
+      if (l.endTs < now || (!l.live && l.startTs <= now)) { refresh(); return; }   // этап начался или закончился
+    }
+    var cd = root.querySelector('[data-rc-ts]');
+    if (!cd) return;
+    var left = Number(cd.getAttribute('data-rc-ts')) - now;
+    if (left <= 0) { refresh(); return; }
+    var p = cdParts(left);
+    cd.querySelector('[data-u="d"]').textContent = p.d;
+    cd.querySelector('[data-u="h"]').textContent = pad(p.h);
+    cd.querySelector('[data-u="m"]').textContent = pad(p.m);
+  }
+
+  function fillField(value) {
+    var inputs = document.querySelectorAll('input[name="' + FIELD + '"]');
+    for (var i = 0; i < inputs.length; i++) {
+      inputs[i].value = value;
+      inputs[i].dispatchEvent(new Event('input', { bubbles: true }));
+      inputs[i].dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  }
+
+  root.addEventListener('click', function (ev) {
+    var a = ev.target && ev.target.closest ? ev.target.closest('[data-rc-leg]') : null;
+    if (!a || !state) return;
+    var id = a.getAttribute('data-rc-leg'), l = null;
+    for (var i = 0; i < state.legs.length; i++) if (state.legs[i].r.id === id) { l = state.legs[i]; break; }
+    if (!l) return;
+    var v = fieldValue(l);
+    fillField(v);
+    setTimeout(function () { fillField(v); }, 400);   // попап Tilda дорисовывает форму с задержкой
+    setTimeout(function () { fillField(v); }, 1000);
+  });
+
+  function fail(err) {
+    if (window.console) console.error('[regatta-calendar]', err);
+    root.innerHTML = '<div class="rc-head"><h2>' + esc(L.title) + '</h2></div>' +
+      '<div class="rc-empty"><p>' + esc(L.error) + '</p>' +
+      '<a class="rc-btn rc-btn-primary" href="' + esc(waLink(L.waGeneric)) + '" target="_blank" rel="noopener">' + esc(L.wa) + '</a></div>';
+  }
+
+  fetch(CSV_URL + '?_=' + Date.now(), { cache: 'no-store' })
+    .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+    .then(function (text) {
+      var rows = parseCSV(text);
+      state = prepare(rows);
+      state.rows = rows;
+      state.popup = hasPopup();
+      render();
+      setInterval(tick, 30000);
+    })
+    .catch(fail);
+})();
+</script>
